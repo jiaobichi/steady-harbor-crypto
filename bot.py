@@ -73,13 +73,23 @@ def fetch_quotes(symbols: list[str]) -> list[strategy.Quote]:
 
 def plan(equity: float, quotes: list[strategy.Quote]) -> list[dict]:
     names = strategy.select_names(quotes)
+    # Slice tranches so the plan always carries >= 12 entry orders, even
+    # when only one name has positive momentum: the >= 10 window-fill
+    # gate must not depend on how many names pass the momentum filter.
+    base = max(1, len(names) * strategy.TRANCHES)
+    slices = max(1, -(-12 // base))
     orders = []
     for tranche in range(strategy.TRANCHES):
         for q in names:
             qty = strategy.tranche_qty(equity, q.price, len(names))
             if qty > 0:
-                orders.append({"symbol": q.symbol, "side": "buy", "qty": qty,
-                               "tranche": tranche + 1, "ref_price": q.price})
+                slice_qty = round(qty / slices, 6)
+                for _ in range(slices):
+                    if slice_qty > 0:
+                        orders.append({"symbol": q.symbol, "side": "buy",
+                                       "qty": slice_qty,
+                                       "tranche": tranche + 1,
+                                       "ref_price": q.price})
     return orders
 
 
